@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import PortalService from "./PortalService.jsx";
-import EncuestaService from "./EncuestaService.jsx";
 
 // ── Design system styles ──────────────────────────────────────────
 function InjectStyles() {
@@ -53,7 +51,6 @@ function InjectStyles() {
       .kds-choice__cta { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:500; color:var(--kavak-blue); }
       .kds-choice--primary .kds-choice__cta { color:#fff; }
       .kds-choice__meta { display:flex; align-items:center; gap:12px; font-size:12px; color:rgba(255,255,255,.78); border-top:1px solid rgba(255,255,255,.18); padding-top:12px; margin-top:2px; }
-      .kds-choice--secondary .kds-choice__meta { color:var(--muted); border-top-color:var(--line); }
       .kds-dot { width:6px; height:6px; border-radius:999px; background:#6EE7A8; box-shadow:0 0 0 3px rgba(110,231,168,.25); display:inline-block; }
       .kds-hero__media { position:relative; overflow:hidden; background:#0a0b14; }
       .kds-hero__img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; }
@@ -128,8 +125,6 @@ const IconCheck  = () => (<svg width="15" height="15" viewBox="0 0 24 24" fill="
 const SUPABASE_URL     = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const PANEL_PASSWORD   = import.meta.env.VITE_PANEL_PASSWORD || "";
-// Kavak Service: servidor propio de esta app (api/ks.js). El cliente nunca entra a Apps Script.
-const SERVICE_API_URL  = "/api/ks";
 
 const ESTADO_MAP = {
   "PENDIENTE":                { principal: "Diagnostico", subestado: "Pendiente de diagnóstico", orden: 0 },
@@ -321,7 +316,7 @@ function TopBar({ onLogo }) {
 // ── Pantalla inicio ───────────────────────────────────────────────
 // 2026-10-31: se quitó la tarjeta "Internos de Kavak" (el equipo interno ya no entra por aquí). LoginInterno y PanelInterno
 // siguen en el archivo sin cambios, pero ya no hay ningún botón que lleve a ellos.
-function PantallaInicio({ onCliente, onService }) {
+function PantallaInicio({ onCliente }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "var(--paper)", fontFamily: "var(--font-display)" }}>
       <InjectStyles /><TopBar />
@@ -333,15 +328,9 @@ function PantallaInicio({ onCliente, onService }) {
             <p className="kds-subhead">Consulta el estado de tu vehículo en tiempo real.</p>
           </div>
           <div className="kds-choices">
-            {/* Agendar el cambio de aceite (solo con voucher) y seguir ese service: va primero y destacado en azul. */}
-            <button className="kds-choice kds-choice--primary" onClick={onService}>
-              <div className="kds-choice__row"><span className="kds-choice__tag">Con tu voucher</span><span className="kds-choice__icon"><IconUser /></span></div>
-              <div><h2 className="kds-choice__title">Agenda tu service</h2><p className="kds-choice__desc">¿Recibiste tu voucher? Ingresa tu patente, agenda tu cita y sigue el estado de tu service.</p></div>
-              <span className="kds-choice__cta">Agendar mi service <ArrowRight /></span>
-            </button>
-            <button className="kds-choice kds-choice--secondary" onClick={onCliente}>
+            <button className="kds-choice kds-choice--primary" onClick={onCliente}>
               <div className="kds-choice__row"><span className="kds-choice__tag">Para clientes</span><span className="kds-choice__icon"><IconUser /></span></div>
-              <div><h2 className="kds-choice__title">Seguir mi caso de taller</h2><p className="kds-choice__desc">Consulta el estado de tu vehículo con tu número de caso o patente. Sin contraseña.</p></div>
+              <div><h2 className="kds-choice__title">Soy cliente Kavak</h2><p className="kds-choice__desc">Consulta el estado de tu vehículo con tu número de caso o patente. Sin contraseña.</p></div>
               <span className="kds-choice__cta">Consultar mi caso <ArrowRight /></span>
               <div className="kds-choice__meta"><span className="kds-dot" /><span>Tiempo promedio de respuesta · 38 seg</span></div>
             </button>
@@ -1062,22 +1051,11 @@ function PanelInterno({ onCerrarSesion, userEmail }) {
 export default function App() {
   const [vista, setVista] = useState("inicio");
   const [userEmail, setUserEmail] = useState("");
-  const [svc, setSvc] = useState({ tab: "agendar", patente: "" });
-  const [tokenEncuesta, setTokenEncuesta] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("vista") === "cliente") { setVista("cliente"); window.history.replaceState(null, "", window.location.pathname); }
-    // Link directo de los correos: ?vista=service&tab=seguir&patente=BCDF12 abre "Seguir mi service" con la patente ya cargada
-    if (params.get("vista") === "service") {
-      setSvc({ tab: params.get("tab") === "seguir" ? "seguir" : "agendar", patente: String(params.get("patente") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) });
-      setVista("service"); window.history.replaceState(null, "", window.location.pathname);
-    }
-    // Enlace del correo de Check Out. La dirección se deja como está para que al recargar siga abriendo la encuesta.
-    if (params.get("vista") === "encuesta") { setTokenEncuesta(String(params.get("t") || "").slice(0, 64)); setVista("encuesta"); }
   }, []);
-  if (vista === "inicio")  return <PantallaInicio onCliente={() => setVista("cliente")} onService={() => { setSvc({ tab: "agendar", patente: "" }); setVista("service"); }} />;
-  if (vista === "service") return <><InjectStyles /><PortalService apiUrl={SERVICE_API_URL} top={<TopBar onLogo={() => setVista("inicio")} />} onVolver={() => setVista("inicio")} tabInicial={svc.tab} patenteInicial={svc.patente} /></>;
-  if (vista === "encuesta") return <><InjectStyles /><EncuestaService apiUrl={SERVICE_API_URL} token={tokenEncuesta} top={<TopBar onLogo={() => setVista("inicio")} />} /></>;
+  if (vista === "inicio")  return <PantallaInicio onCliente={() => setVista("cliente")} />;
   if (vista === "cliente") return <PortalCliente onVolver={() => setVista("inicio")} />;
   if (vista === "login")   return <LoginInterno onLogin={email => { setUserEmail(email); setVista("interno"); }} onVolver={() => setVista("inicio")} />;
   if (vista === "interno") return <PanelInterno userEmail={userEmail} onCerrarSesion={() => { setUserEmail(""); setVista("inicio"); }} />;
