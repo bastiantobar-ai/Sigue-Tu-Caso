@@ -45,6 +45,23 @@ function Boton({ children, onClick, disabled, ghost, type }) {
     style={ghost ? { background: "transparent", border: "1px solid var(--line)", color: "var(--ink-3)", opacity: disabled ? 0.6 : 1 } : { opacity: disabled ? 0.6 : 1, cursor: disabled ? "wait" : "pointer" }}>{children}</button>;
 }
 
+// Mapa de Google (sin clave) con la dirección del site (columna `direccion` de la pestaña Sites). Sin dirección no se muestra.
+// referrerPolicy="no-referrer": Google no recibe el enlace de la página.
+function MapaSite({ nombre, direccion }) {
+  if (!direccion) return null;
+  const lugar = encodeURIComponent(/chile/i.test(direccion) ? direccion : direccion + ", Chile");
+  return (
+    <div style={{ marginTop: 14 }}>
+      <p style={{ ...S.muted, margin: "0 0 8px" }}>📍 {direccion}</p>
+      <iframe key={lugar} title={`Mapa de ${nombre}`} src={`https://www.google.com/maps?q=${lugar}&hl=es&z=15&output=embed`}
+        loading="lazy" referrerPolicy="no-referrer" allowFullScreen
+        style={{ display: "block", width: "100%", height: 240, border: "1px solid var(--line)", borderRadius: "var(--r-md)" }} />
+      <a href={`https://www.google.com/maps/dir/?api=1&destination=${lugar}`} target="_blank" rel="noopener noreferrer"
+        style={{ display: "inline-block", marginTop: 8, fontSize: 14, fontWeight: 600, color: "var(--kavak-blue)" }}>Cómo llegar →</a>
+    </div>
+  );
+}
+
 // ═════════════════════════════ AGENDAR ═════════════════════════════
 function Agendar({ apiUrl, onSeguir, patenteInicial }) {
   const [paso, setPaso] = useState("voucher");          // voucher | form | listo | yaAgendada
@@ -132,11 +149,13 @@ function Agendar({ apiUrl, onSeguir, patenteInicial }) {
       <h1 style={S.h1}>Hora agendada<span style={{ color: "var(--kavak-blue)" }}>.</span></h1>
       <p style={S.sub}>{res.servicio} en {res.site}, {res.fechaTxt} a las {res.hora}. Patente {res.patente}.</p>
       <div style={S.ok}>Con tu patente puedes seguir el estado de tu service y cambiar tu hora.{email.trim() ? " Te enviamos un correo con los detalles." : ""}</div>
+      <div style={{ marginBottom: 18 }}><MapaSite nombre={res.site} direccion={(cfg.sites.find(s => s.id === res.siteId) || {}).direccion} /></div>
       <Boton onClick={() => onSeguir(res.patente)}>Seguir mi service</Boton>
     </div>
   );
 
   const servicio = cfg.servicios.find(s => s.id === svc);
+  const siteElegido = cfg.sites.find(s => s.id === site);
   return (
     <div>
       <div style={S.card}>
@@ -150,6 +169,7 @@ function Agendar({ apiUrl, onSeguir, patenteInicial }) {
 
         <label style={S.lab} htmlFor="svc-site">Site</label>
         <select id="svc-site" style={inputBox} value={site} onChange={e => setSite(e.target.value)}>{cfg.sites.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+        {siteElegido && <MapaSite nombre={siteElegido.nombre} direccion={siteElegido.direccion} />}
 
         <span style={S.lab}>Día <span style={S.small}>lunes a viernes, con al menos {cfg.diasMinimos} días de anticipación</span></span>
         <div style={S.chips}>{cfg.fechas.map(f => <button key={f.iso} type="button" style={chip(f.iso === fecha)} onClick={() => setFecha(f.iso)} aria-pressed={f.iso === fecha}>{f.label}</button>)}</div>
@@ -265,8 +285,8 @@ function Seguir({ apiUrl, patenteInicial }) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 22px", fontSize: 14, color: "var(--ink-3)", marginBottom: 14 }}>
             <span>Patente <b style={{ color: "var(--ink)" }}>{d.patente}</b></span><span>Servicio <b style={{ color: "var(--ink)" }}>{d.servicio}</b></span>
             <span>Cita <b style={{ color: "var(--ink)" }}>{d.fechaTxt} · {d.hora}</b></span><span>Site <b style={{ color: "var(--ink)" }}>{d.site}</b></span>
-            {d.direccion && <span>Ubicación <b style={{ color: "var(--ink)" }}>{d.direccion}</b></span>}
           </div>
+          {!d.cancelada && d.direccion && <div style={{ marginBottom: 16 }}><MapaSite nombre={d.site} direccion={d.direccion} /></div>}
           {d.mensaje && <div style={S.ok}>{d.mensaje}</div>}
           {d.reagendada && <p style={{ ...S.muted, margin: "8px 0" }}>Tu cita fue reagendada: de {d.reagendada.de} a {d.reagendada.a}.</p>}
           <ol style={{ listStyle: "none", padding: 0, margin: "18px 0 0" }}>
