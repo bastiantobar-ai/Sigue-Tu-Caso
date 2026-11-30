@@ -94,7 +94,7 @@ export async function config(db, ahora) {
   const c = await configuracion(db);
   return {
     servicios: c.servicios.map(s => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, incluye: String(s.incluye || "").split("|").map(x => x.trim()).filter(Boolean) })),
-    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre })),
+    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre, direccion: R.rgDireccionSite_(s.id, c.todosLosSites) })),
     fechas: fechasValidas(c.p, ahora.hoy, ahora.minuto),
     diasMinimos: parseInt(c.p.dias_minimos, 10) || 3,
     emailObligatorio: true,
