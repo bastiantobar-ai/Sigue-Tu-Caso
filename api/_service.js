@@ -68,16 +68,30 @@ function duracion(servicio, p) {
   return m > 0 ? m : parseInt(p.bloque_min, 10) || 30;
 }
 
+// Primer día que se puede elegir al agendar: 72 horas hábiles a partir de ahora.
+function primerDia(p, hoy, minuto) {
+  let dm = parseInt(p.dias_minimos, 10); if (isNaN(dm)) dm = 3;
+  return R.rgSumarDias_(hoy, Math.floor(R.rgInstanteMinimo_(hoy, minuto, dm * 24) / 1440));
+}
+
 // Días que se pueden elegir al agendar: desde 72 horas hábiles a partir de ahora.
 export function fechasValidas(p, hoy, minuto) {
-  let dm = parseInt(p.dias_minimos, 10); if (isNaN(dm)) dm = 3;
-  const desde = R.rgSumarDias_(hoy, Math.floor(R.rgInstanteMinimo_(hoy, minuto, dm * 24) / 1440));
+  const desde = primerDia(p, hoy, minuto);
   const abiertos = R.rgDiasAbiertos_(p), n = parseInt(p.dias_visibles, 10) || 14, out = [];
   for (let i = 0; i < n; i++) {
     const f = R.rgSumarDias_(desde, i);
     if (abiertos.includes(R.rgDow_(f))) out.push({ iso: f, label: R.rgEtiqueta_(f) });
   }
   return out;
+}
+
+// Días de un site. Un site de días fijos (Parametros → fechas_<site_id>, p. ej. Vespucio Norte) ofrece SOLO esos días, con el mismo plazo mínimo
+// y sin la ventana de dias_visibles; los demás usan los días de siempre.
+export function fechasDeSite(p, siteId, hoy, minuto) {
+  const fijas = R.rgFechasFijas_(p, siteId);
+  if (!fijas) return fechasValidas(p, hoy, minuto);
+  const desde = primerDia(p, hoy, minuto), abiertos = R.rgDiasAbiertos_(p);
+  return fijas.filter(f => f >= desde && abiertos.includes(R.rgDow_(f))).map(f => ({ iso: f, label: R.rgEtiqueta_(f) }));
 }
 
 function horasDelDia(filas, site, fecha, dur, p, taller, ahora) {
@@ -94,7 +108,9 @@ export async function config(db, ahora) {
   const c = await configuracion(db);
   return {
     servicios: c.servicios.map(s => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, incluye: String(s.incluye || "").split("|").map(x => x.trim()).filter(Boolean) })),
-    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre, direccion: R.rgDireccionSite_(s.id, c.todosLosSites) })),
+    // Un site de días fijos trae sus propios días (`fechas`); si ya no le queda ninguno, no se muestra.
+    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre, direccion: R.rgDireccionSite_(s.id, c.todosLosSites), ...(R.rgFechasFijas_(c.p, s.id) ? { fechas: fechasDeSite(c.p, s.id, ahora.hoy, ahora.minuto) } : {}) }))
+      .filter(s => !s.fechas || s.fechas.length),
     fechas: fechasValidas(c.p, ahora.hoy, ahora.minuto),
     diasMinimos: parseInt(c.p.dias_minimos, 10) || 3,
     emailObligatorio: true,
@@ -116,7 +132,7 @@ export async function voucher(db, patente) {
 export async function horas(db, { site: siteId, fecha, servicio: servicioId }, ahora) {
   const c = await configuracion(db);
   const serv = c.servicios.find(s => s.id === servicioId), site = c.sites.find(s => s.id === siteId);
-  if (!serv || !site || !fechasValidas(c.p, ahora.hoy, ahora.minuto).some(f => f.iso === fecha)) return { horas: [] };
+  if (!serv || !site || !fechasDeSite(c.p, site.id, ahora.hoy, ahora.minuto).some(f => f.iso === fecha)) return { horas: [] };
   const taller = await tallerDe(db, site.nombre, c.p);
   if (!taller) return { horas: [], error: MSG_SIN_TALLER };
   return horasDelDia(await citasDelSite(db, site.id, fecha), site, fecha, duracion(serv, c.p), c.p, taller, ahora);
@@ -216,7 +232,7 @@ export async function agendar(db, d, ahora) {
   if (!serv) return falla("Elige un servicio.");
   if (!site) return falla("Elige un site.");
   const fecha = String(d.fecha || ""), hora = String(d.hora || "");
-  if (!fechasValidas(c.p, ahora.hoy, ahora.minuto).some(f => f.iso === fecha)) return falla("Esa fecha no está disponible.");
+  if (!fechasDeSite(c.p, site.id, ahora.hoy, ahora.minuto).some(f => f.iso === fecha)) return falla("Esa fecha no está disponible.");
   if (!/^\d{2}:\d{2}$/.test(hora)) return falla("Elige una hora.");
   const taller = await tallerDe(db, site.nombre, c.p);
   if (!taller) return falla(MSG_SIN_TALLER);
