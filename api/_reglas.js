@@ -76,6 +76,7 @@ function rgUbicacionDeSite_(nombre) {
   var s = String(nombre || '').toLowerCase();
   if (/schiap|shiap|san bernardo|depot/.test(s)) return 'DEPOT';
   if (/independencia|mbi/.test(s)) return 'MBI';
+  if (/vespucio|huechuraba/.test(s)) return 'VESPUCIO';   // site de días fijos: no lo bloquean las citas de los talleres
   return '';
 }
 
@@ -197,7 +198,8 @@ function rgPDia_(p, siteId, fecha) {
 // PILOTO: máximo de citas de service por día y por site (parámetro max_citas_dia; vacío o 0 = sin límite). Con 1, apenas un cliente agenda
 // ese día en ese site, el día completo queda bloqueado para los demás. Cuenta las no canceladas, sin contar la propia cita (al reagendar).
 function rgDiaLleno_(filas, siteId, fecha, p, excluirCodigo) {
-  var max = parseInt(p && p.max_citas_dia, 10);
+  var propio = p && p['max_citas_dia_' + siteId];   // límite propio de ese site (0 = sin límite); si no hay, el general
+  var max = parseInt(propio !== undefined && String(propio).trim() !== '' ? propio : (p && p.max_citas_dia), 10);
   if (!(max > 0)) return false;
   var n = filas.filter(function (r) {
     return String(r.codigo) !== String(excluirCodigo) && String(r.site_id) === String(siteId) && String(r.fecha) === fecha && r.estado !== 'CANCELADA';
@@ -269,11 +271,24 @@ function rgDecidirAyuda_(a, mensaje, ahora) {
   return recientes.length >= RG_AYUDA_TOPE_POR_HORA ? 'limite' : 'enviar';
 }
 
+// Días fijos de un site (Parametros → fechas_<site_id>, p. ej. fechas_site-3 = 2026-12-15,2026-12-22): ese site atiende SOLO esos días.
+// null = sin restricción. Si la celda tiene texto pero ninguna fecha válida, devuelve [] (el site queda cerrado, nunca abierto por error).
+function rgFechasFijas_(p, siteId) {
+  var raw = String((p && p['fechas_' + siteId]) || '').trim();
+  if (!raw) return null;
+  return raw.split(/[\s,;]+/).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort();
+}
+
 // Días en que se puede reagendar: desde el día de la cita actual (o hoy, si esa ya pasó), solo días de atención.
 // etaDesde (opcional, 'yyyy-MM-dd'): primer día permitido según la llegada de los repuestos; si es posterior, manda (ver rgEtaDesde_).
 function rgFechas_(a, p, hoy, etaDesde) {
   var desde = a.fecha > hoy ? a.fecha : hoy, ab = rgDiasAbiertos_(p), n = parseInt(p.dias_visibles, 10) || 14, out = [];
   if (etaDesde && etaDesde > desde) desde = etaDesde;
+  var fijas = rgFechasFijas_(p, a.site_id);
+  if (fijas) {   // site de días fijos: solo esos días (sin la ventana de dias_visibles)
+    fijas.forEach(function (f) { if (f >= desde && ab.indexOf(rgDow_(f)) > -1 && !rgPDia_(p, a.site_id, f)._cerrado) out.push({ iso: f, label: rgEtiqueta_(f) }); });
+    return out;
+  }
   for (var i = 0; i < n; i++) {
     var f = rgSumarDias_(desde, i);
     if (ab.indexOf(rgDow_(f)) > -1 && !rgPDia_(p, a.site_id, f)._cerrado) out.push({ iso: f, label: rgEtiqueta_(f) });   // y que ese site atienda ese día
@@ -469,6 +484,7 @@ export {
   rgEtaDesde_,
   rgEtiqueta_,
   rgFechaHoraTaller_,
+  rgFechasFijas_,
   rgFechas_,
   rgHM_,
   rgHorasEntreTxt_,
