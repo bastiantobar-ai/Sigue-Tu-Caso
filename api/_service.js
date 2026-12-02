@@ -109,7 +109,7 @@ export async function config(db, ahora) {
   return {
     servicios: c.servicios.map(s => ({ id: s.id, nombre: s.nombre, descripcion: s.descripcion, incluye: String(s.incluye || "").split("|").map(x => x.trim()).filter(Boolean) })),
     // Un site de días fijos trae sus propios días (`fechas`); si ya no le queda ninguno, no se muestra.
-    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre, direccion: R.rgDireccionSite_(s.id, c.todosLosSites), ...(R.rgFechasFijas_(c.p, s.id) ? { fechas: fechasDeSite(c.p, s.id, ahora.hoy, ahora.minuto) } : {}) }))
+    sites: c.sites.map(s => ({ id: s.id, nombre: s.nombre, direccion: R.rgDireccionSite_(s.id, c.todosLosSites), mapa: String(s.mapa || "").trim(), ...(R.rgFechasFijas_(c.p, s.id) ? { fechas: fechasDeSite(c.p, s.id, ahora.hoy, ahora.minuto) } : {}) }))
       .filter(s => !s.fechas || s.fechas.length),
     fechas: fechasValidas(c.p, ahora.hoy, ahora.minuto),
     diasMinimos: parseInt(c.p.dias_minimos, 10) || 3,
@@ -149,6 +149,7 @@ export async function seguimiento(db, patente, ahora) {
   const res = {
     ok: true, patente: a.patente, servicio: a.servicio, site: a.site, fecha: a.fecha, fechaTxt: R.rgEtiqueta_(a.fecha), hora: a.hora_inicio,
     direccion: R.rgDireccionSite_(a.site_id, todosLosSites),
+    mapa: String((todosLosSites.find(s => String(s.id) === String(a.site_id)) || {}).mapa || "").trim(),   // qué buscar en el mapa (opcional)
     puedeCancelar: R.rgPuedeCancelar_(a) === "",
     puedeReagendar: motivo === "",
     reagendarMsg: motivo === "" ? "" : motivo + (est !== "CANCELADA" && p.telefono_contacto ? " Contáctanos al " + p.telefono_contacto + "." : ""),
