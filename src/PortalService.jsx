@@ -38,6 +38,8 @@ const S = {
 };
 const chip = on => ({ appearance: "none", cursor: "pointer", font: "inherit", fontSize: 14, padding: "10px 14px", borderRadius: 12, border: `1.5px solid ${on ? "var(--kavak-blue)" : "var(--line)"}`, background: on ? "var(--kavak-blue-hint)" : "var(--paper)", color: on ? "var(--kavak-blue-ink)" : "var(--ink-3)", fontWeight: on ? 600 : 400 });
 const chipOff = { opacity: 0.45, cursor: "not-allowed" };
+const tarjetaSite = on => ({ appearance: "none", cursor: "pointer", font: "inherit", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, padding: "14px 16px", borderRadius: 14,
+  border: `1.5px solid ${on ? "var(--kavak-blue)" : "var(--line)"}`, background: on ? "var(--kavak-blue-hint)" : "var(--paper)", color: on ? "var(--kavak-blue-ink)" : "var(--ink-3)" });
 const inputBox = { width: "100%", boxSizing: "border-box", padding: "13px 14px", fontSize: 16, border: "1px solid var(--line)", borderRadius: "var(--r-md)", fontFamily: "inherit", color: "var(--ink)", background: "var(--paper)" };
 
 function Boton({ children, onClick, disabled, ghost, type }) {
@@ -92,7 +94,8 @@ function Agendar({ apiUrl, onSeguir, patenteInicial }) {
     const c = await apiGet(apiUrl, { api: "config" });
     setCargando(false);
     if (!c || !c.servicios) { setMsg((c && c.error) || "No se pudo cargar el formulario. Inténtalo de nuevo."); return; }
-    setCfg(c); setSvc(c.servicios[0] ? c.servicios[0].id : ""); setSite(c.sites[0] ? c.sites[0].id : ""); setFecha(c.fechas[0] ? c.fechas[0].iso : "");
+    const s0 = c.sites[0], f0 = (s0 && s0.fechas) || c.fechas;
+    setCfg(c); setSvc(c.servicios[0] ? c.servicios[0].id : ""); setSite(s0 ? s0.id : ""); setFecha(f0[0] ? f0[0].iso : "");
     setPaso("form");
   }
 
@@ -156,6 +159,12 @@ function Agendar({ apiUrl, onSeguir, patenteInicial }) {
 
   const servicio = cfg.servicios.find(s => s.id === svc);
   const siteElegido = cfg.sites.find(s => s.id === site);
+  const fechasSite = (siteElegido && siteElegido.fechas) || cfg.fechas;   // un site de días fijos trae sus propios días
+  function elegirSite(s) {
+    setSite(s.id);
+    const lista = s.fechas || cfg.fechas;
+    if (!lista.some(f => f.iso === fecha)) setFecha(lista[0] ? lista[0].iso : "");
+  }
   return (
     <div>
       <div style={S.card}>
@@ -167,12 +176,18 @@ function Agendar({ apiUrl, onSeguir, patenteInicial }) {
         <div style={S.chips}>{cfg.servicios.map(s => <button key={s.id} type="button" style={chip(s.id === svc)} onClick={() => setSvc(s.id)} aria-pressed={s.id === svc}>{s.nombre}</button>)}</div>
         {servicio && servicio.incluye && servicio.incluye.length > 0 && <p style={{ ...S.muted, marginTop: 10 }}>Incluye: {servicio.incluye.join(" · ")}</p>}
 
-        <label style={S.lab} htmlFor="svc-site">Site</label>
-        <select id="svc-site" style={inputBox} value={site} onChange={e => setSite(e.target.value)}>{cfg.sites.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+        <span style={S.lab}>Site</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
+          {cfg.sites.map(s => (
+            <button key={s.id} type="button" data-site={s.id} aria-pressed={s.id === site} onClick={() => elegirSite(s)} style={tarjetaSite(s.id === site)}>
+              <b style={{ fontSize: 15 }}>{s.nombre}</b>
+              {s.fechas && <span style={{ fontSize: 13, color: "var(--muted)" }}>Solo {s.fechas.map(f => f.label).join(" · ")}</span>}
+            </button>))}
+        </div>
         {siteElegido && <MapaSite nombre={siteElegido.nombre} direccion={siteElegido.direccion} />}
 
-        <span style={S.lab}>Día <span style={S.small}>lunes a viernes, con al menos {cfg.diasMinimos} días de anticipación</span></span>
-        <div style={S.chips}>{cfg.fechas.map(f => <button key={f.iso} type="button" style={chip(f.iso === fecha)} onClick={() => setFecha(f.iso)} aria-pressed={f.iso === fecha}>{f.label}</button>)}</div>
+        <span style={S.lab}>Día <span style={S.small}>{siteElegido && siteElegido.fechas ? "días disponibles en este site" : `lunes a viernes, con al menos ${cfg.diasMinimos} días de anticipación`}</span></span>
+        <div style={S.chips}>{fechasSite.map(f =><button key={f.iso} type="button" style={chip(f.iso === fecha)} onClick={() => setFecha(f.iso)} aria-pressed={f.iso === fecha}>{f.label}</button>)}</div>
 
         <span style={S.lab}>Hora</span>
         {horas === null ? <p style={S.muted}>Buscando horas libres…</p>
