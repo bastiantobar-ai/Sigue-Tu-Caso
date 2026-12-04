@@ -123,10 +123,18 @@ export async function voucher(db, patente) {
   const pat = R.rgPatente_(patente);
   if (!R.rgPatenteValida_(pat)) return falla(MSG_PATENTE);
   const { p } = await configuracion(db);
-  if (!voucherObligatorio(p)) return { ok: true, registrada: true, yaAgendada: false };
+  if (!voucherObligatorio(p)) { await registrarConsulta(db, pat, "con_voucher"); return { ok: true, registrada: true, yaAgendada: false }; }
   const v = await db.leer("ks_vouchers", `select=patente&patente=eq.${pat}`);
-  if (!v.length) return { ok: true, registrada: false, mensaje: MSG_SIN_VOUCHER };
-  return { ok: true, registrada: true, yaAgendada: !!R.rgCitaVigenteDePatente_(await citasDePatente(db, pat), pat) };
+  if (!v.length) { await registrarConsulta(db, pat, "sin_voucher"); return { ok: true, registrada: false, mensaje: MSG_SIN_VOUCHER }; }
+  const yaAgendada = !!R.rgCitaVigenteDePatente_(await citasDePatente(db, pat), pat);
+  await registrarConsulta(db, pat, yaAgendada ? "ya_agendada" : "con_voucher");
+  return { ok: true, registrada: true, yaAgendada };
+}
+
+// Intención de agendar: cada consulta de patente válida deja una fila (patente, resultado y hora) en ks_consultas. Si falla, el cliente no se entera.
+async function registrarConsulta(db, patente, resultado) {
+  try { await db.rpc("ks_registrar_consulta", { p_patente: patente, p_resultado: resultado }); }
+  catch (e) { console.error("ks_registrar_consulta: " + (e && e.message)); }
 }
 
 export async function horas(db, { site: siteId, fecha, servicio: servicioId }, ahora) {
