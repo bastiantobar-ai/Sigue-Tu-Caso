@@ -182,7 +182,20 @@ function rgSlotsDeFila_(fila, dur, p) {
 
 // Copia de `p` ajustada al site y al día: horas de service, almuerzo, apertura y cierre de ESE día. Si la pestaña Horarios está vacía
 // o no existe, devuelve p tal cual (el comportamiento de siempre). Si hay horarios pero ese site no atiende ese día, marca _cerrado.
+// Feriados (Parametros → feriados, p. ej. 2027-01-01, 2027-04-02): esos días NO atiende ningún site. Acepta 2027-01-01 o 01/01/2027,
+// y también una celda que la hoja haya convertido en fecha ("Fri Jan 01 2027 …").
+function rgFeriado_(p, fecha) {
+  var raw = String((p && p.feriados) || ''), meses = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  var dos = function (n) { return ('0' + n).slice(-2); };
+  var lista = [];
+  raw.replace(/(\d{4})-(\d{2})-(\d{2})/g, function (m) { lista.push(m); return m; });
+  raw.replace(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/g, function (m, d, mes, a) { lista.push(a + '-' + dos(mes) + '-' + dos(d)); return m; });
+  raw.replace(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{2}) (\d{4})/g, function (m, mes, d, a) { lista.push(a + '-' + dos(meses.indexOf(mes) + 1) + '-' + d); return m; });
+  return lista.indexOf(String(fecha)) !== -1;
+}
+
 function rgPDia_(p, siteId, fecha) {
+  if (rgFeriado_(p, fecha)) return Object.assign({}, p, { _cerrado: true });
   var hs = p.horarios;
   if (!hs || !hs.length) return p;
   var dow = rgDow_(fecha), dur = parseInt(p.bloque_min, 10) || 30, q = Object.assign({}, p);
@@ -486,6 +499,7 @@ export {
   rgFechaHoraTaller_,
   rgFechasFijas_,
   rgFechas_,
+  rgFeriado_,
   rgHM_,
   rgHorasEntreTxt_,
   rgHorasInicio_,
