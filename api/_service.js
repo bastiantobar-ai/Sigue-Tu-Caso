@@ -80,7 +80,7 @@ export function fechasValidas(p, hoy, minuto) {
   const abiertos = R.rgDiasAbiertos_(p), n = parseInt(p.dias_visibles, 10) || 14, out = [];
   for (let i = 0; i < n; i++) {
     const f = R.rgSumarDias_(desde, i);
-    if (abiertos.includes(R.rgDow_(f))) out.push({ iso: f, label: R.rgEtiqueta_(f) });
+    if (abiertos.includes(R.rgDow_(f)) && !R.rgFeriado_(p, f)) out.push({ iso: f, label: R.rgEtiqueta_(f) });
   }
   return out;
 }
@@ -91,7 +91,7 @@ export function fechasDeSite(p, siteId, hoy, minuto) {
   const fijas = R.rgFechasFijas_(p, siteId);
   if (!fijas) return fechasValidas(p, hoy, minuto);
   const desde = primerDia(p, hoy, minuto), abiertos = R.rgDiasAbiertos_(p);
-  return fijas.filter(f => f >= desde && abiertos.includes(R.rgDow_(f))).map(f => ({ iso: f, label: R.rgEtiqueta_(f) }));
+  return fijas.filter(f => f >= desde && abiertos.includes(R.rgDow_(f)) && !R.rgFeriado_(p, f)).map(f => ({ iso: f, label: R.rgEtiqueta_(f) }));
 }
 
 function horasDelDia(filas, site, fecha, dur, p, taller, ahora) {
