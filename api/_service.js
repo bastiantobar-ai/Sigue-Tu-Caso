@@ -1,7 +1,7 @@
 // Kavak Service para el cliente. Mismas respuestas que la API anterior (kavak-service/Api.gs), con los datos en Supabase.
 // Aquí se calcula QUÉ horas se ofrecen (reglas de _reglas.js); la base impide dobles reservas y cambios no permitidos.
 import * as R from "./_reglas.js";
-import { OPC_MOTIVO, OPC_DETALLE } from "./_encuesta.js";
+import { OPC_MOTIVO, OPC_DETALLE, OPC_SITE } from "./_encuesta.js";
 
 const ZONA = "America/Santiago";
 export const MINUTOS_ETA = 30;        // copia de la ETA más vieja que esto: no se ofrecen fechas para reagendar
@@ -293,7 +293,7 @@ const PREVIA = "previa";   // vista de ejemplo: no lee ni guarda nada
 const tokenValido = t => /^[a-f0-9]{32}$/.test(t);
 
 export async function encuestaContexto(db, token) {
-  const t = String(token || ""), opciones = { motivos: OPC_MOTIVO, detalles: OPC_DETALLE };
+  const t = String(token || ""), opciones = { motivos: OPC_MOTIVO, detalles: OPC_DETALLE, sites: OPC_SITE };
   if (t === PREVIA) return { estado: "OK", previa: true, patente: "BCDF11", servicio: "Cambio de aceite", site: "Kavak Shiappaccasse", ...opciones };
   if (!tokenValido(t)) return { estado: "INVALIDO" };
   const r = await db.rpc("ks_encuesta_contexto", { p_token: t });
@@ -306,10 +306,13 @@ export async function encuestaGuardar(db, d) {
   if (mi < 0) return falla("Selecciona el principal motivo de tu calificación.");
   if (!OPC_DETALLE[mi].includes(d.detalle)) return falla("Selecciona el detalle de ese motivo.");
   if (!(asesor >= 1 && asesor <= 5)) return falla("Indica qué tan satisfecho estás con la atención del asesor.");
+  const otro = d.porSite === OPC_SITE[OPC_SITE.length - 1], siteOtro = otro ? String(d.siteOtro || "").trim().slice(0, 300) : "";
+  if (!OPC_SITE.includes(d.porSite)) return falla("Cuéntanos por qué escogiste este site.");
+  if (otro && !siteOtro) return falla("Escribe por qué escogiste este site.");
   const t = String(d.t || "");
   if (t === PREVIA) return { ok: true, previa: true };
   if (!tokenValido(t)) return falla("Esta encuesta ya no está disponible.", { estado: "INVALIDO" });
-  const r = await db.rpc("ks_guardar_encuesta", { p_token: t, p_estrellas: estrellas, p_motivo: d.motivo, p_detalle: d.detalle, p_asesor: asesor, p_comentario: String(d.comentario || "").slice(0, 1000) });
+  const r = await db.rpc("ks_guardar_encuesta", { p_token: t, p_estrellas: estrellas, p_motivo: d.motivo, p_detalle: d.detalle, p_asesor: asesor, p_comentario: String(d.comentario || "").slice(0, 1000), p_site_motivo: d.porSite, p_site_otro: siteOtro || null });
   if (r.ok) return { ok: true };
   return falla(r.error, r.motivo === "ya_respondida" || r.motivo === "no_disponible" ? { estado: r.motivo === "ya_respondida" ? "YA_RESPONDIDA" : "NO_DISPONIBLE" } : {});
 }
