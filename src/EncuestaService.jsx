@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 // ── Encuesta de Kavak Service dentro de Sigue tu caso ─────────────
 // Se abre con el enlace del correo de Check Out: ?vista=encuesta&t=<código secreto>.  t=previa muestra un ejemplo que no guarda.
-// Son 5 preguntas fijas, una por pantalla. Las opciones de las preguntas 2 y 3 las entrega el servidor (única lista).
+// Son 6 preguntas fijas, una por pantalla. Las opciones de las preguntas 2, 3 y 5 las entrega el servidor (única lista).
 
 const SIN_CONEXION = "No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.";
 
@@ -30,9 +30,10 @@ const TITULOS = {
   1: <>Recientemente accediste a un <b>servicio de mantenimiento/service</b> para tu auto en <b>Kavak</b>.<br />¿Cuál es tu nivel de satisfacción con el servicio recibido?</>,
   2: "¿Cuál es el principal motivo por el que calificas así a Kavak?",
   4: "¿Cuán satisfecho estás con la atención recibida por el asesor que recibió y entregó tu vehículo en Kavak?",
-  5: "Por favor, cuéntanos más sobre el servicio de mantenimiento recibido en Kavak, ¿Qué podría mejorar?",
+  5: "¿Por qué escogiste este site para hacer tu service?",
+  6: "Por favor, cuéntanos más sobre el servicio de mantenimiento recibido en Kavak, ¿Qué podría mejorar?",
 };
-const CAMPO = { 1: "estrellas", 2: "motivo", 3: "detalle", 4: "asesor", 5: "comentario" };
+const CAMPO = { 1: "estrellas", 2: "motivo", 3: "detalle", 4: "asesor", 5: "porSite", 6: "comentario" };
 
 const NO_DISPONIBLE = {
   INVALIDO: ["Enlace no válido", "Este enlace no corresponde a ningún service. Revisa que lo hayas copiado completo desde el correo."],
@@ -45,7 +46,7 @@ const NO_DISPONIBLE = {
 export default function EncuestaService({ apiUrl, token, top }) {
   const [ctx, setCtx] = useState(null);                 // null = cargando
   const [paso, setPaso] = useState(1);
-  const [r, setR] = useState({ estrellas: 0, motivo: "", detalle: "", asesor: 0, comentario: "" });
+  const [r, setR] = useState({ estrellas: 0, motivo: "", detalle: "", asesor: 0, porSite: "", siteOtro: "", comentario: "" });
   const [msg, setMsg] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState(false);
@@ -63,8 +64,9 @@ export default function EncuestaService({ apiUrl, token, top }) {
 
   async function avanzar() {
     if (enviando) return;
-    if (paso < 5) {
+    if (paso < 6) {
       if (!r[CAMPO[paso]]) { setMsg("Selecciona una opción para continuar."); return; }
+      if (paso === 5 && r.porSite === ctx.sites[ctx.sites.length - 1] && !r.siteOtro.trim()) { setMsg("Escribe tu motivo para continuar."); return; }
       setMsg(""); setPaso(paso + 1); return;
     }
     setEnviando(true); setMsg("");
@@ -104,18 +106,20 @@ export default function EncuestaService({ apiUrl, token, top }) {
         <div style={E.preg}>
           <span style={E.num}>{paso}</span>
           <div>
-            <p style={E.qt}>{paso === 3 ? `¿Cuál es el principal motivo por el que elegiste “${r.motivo}”?` : TITULOS[paso]}{paso < 5 ? " *" : ""}</p>
-            <p style={{ ...E.sub, fontSize: 13, marginTop: 4 }}>Pregunta {paso} de 5</p>
+            <p style={E.qt}>{paso === 3 ? `¿Cuál es el principal motivo por el que elegiste “${r.motivo}”?` : TITULOS[paso]}{paso < 6 ? " *" : ""}</p>
+            <p style={{ ...E.sub, fontSize: 13, marginTop: 4 }}>Pregunta {paso} de 6</p>
           </div>
         </div>
         {paso === 1 && escala("estrellas")}
         {paso === 2 && lista("motivo", ctx.motivos)}
         {paso === 3 && lista("detalle", ctx.detalles[iMotivo] || [])}
         {paso === 4 && escala("asesor")}
-        {paso === 5 && <textarea style={E.area} maxLength={1000} value={r.comentario} placeholder="Escribe aquí tu respuesta… (opcional)" onChange={e => poner("comentario", e.target.value)} />}
+        {paso === 5 && lista("porSite", ctx.sites)}
+        {paso === 5 && r.porSite === ctx.sites[ctx.sites.length - 1] && <textarea style={{ ...E.area, minHeight: 80, marginTop: 10 }} maxLength={300} value={r.siteOtro} aria-label="Escribe tu motivo" placeholder="Escribe tu motivo…" onChange={e => poner("siteOtro", e.target.value)} />}
+        {paso === 6 && <textarea style={E.area} maxLength={1000} value={r.comentario} placeholder="Escribe aquí tu respuesta… (opcional)" onChange={e => poner("comentario", e.target.value)} />}
         <div role="alert" style={E.err}>{msg}</div>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <button type="button" className="kds-btn kds-btn--primary" disabled={enviando} onClick={avanzar}>{paso === 5 ? (enviando ? "Enviando…" : "Enviar") : "Aceptar"}</button>
+          <button type="button" className="kds-btn kds-btn--primary" disabled={enviando} onClick={avanzar}>{paso === 6 ? (enviando ? "Enviando…" : "Enviar") : "Aceptar"}</button>
           {paso > 1 && <button type="button" onClick={() => { setMsg(""); setPaso(paso - 1); }} style={{ appearance: "none", border: 0, background: "none", cursor: "pointer", font: "inherit", fontSize: 14, color: "var(--muted)", padding: 0 }}>Atrás</button>}
         </div>
         <p style={E.nota}>Tus respuestas se asocian a tu service para que podamos mejorar, no se publican.</p>
